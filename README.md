@@ -82,6 +82,10 @@ uncommenting them:
 }
 ```
 
+For per-user selection, put the chosen packages in that user's Home Manager
+`home.packages` instead. If using Claude Code, allow it in the nixpkgs
+configuration used by Home Manager.
+
 Nixpkgs' `claude-code` package contains a vendor-provided precompiled
 executable. Choosing it downloads that agent binary; it is separate from the
 source-built Paradev package. Agent packages have their own licenses and
