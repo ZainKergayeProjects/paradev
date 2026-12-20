@@ -1,6 +1,6 @@
 # Paradev Nix package
 
-This flake builds Paradev 2.0.20 from its upstream source release for Linux
+This flake builds Paradev 2.0.21 from its upstream source release for Linux
 x86_64. Linux support is experimental upstream.
 
 ```console

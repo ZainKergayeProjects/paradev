@@ -1,11 +1,11 @@
 { pkgs, bun }:
 let
   inherit (pkgs) lib;
-  version = "2.0.20";
+  version = "2.0.21";
   electron = pkgs.electron_44;
   src = pkgs.fetchurl {
     url = "https://github.com/ParadevAI/Paradev/archive/refs/tags/desktop-v${version}.tar.gz";
-    hash = "sha256-YxLNbosmG2qjDFulxMkOrba8idPntTngrucyu0pXFDc=";
+    hash = "sha256-g2KB+ES1n9hCNKV96w/UcUdpd5FElNFvUlDQsfW6wec=";
   };
   bunDeps = pkgs.stdenvNoCC.mkDerivation {
     pname = "paradev-bun-deps";
@@ -59,9 +59,6 @@ let
       LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.stdenv.cc.cc pkgs.libx11 pkgs.libxkbfile ];
     };
     postPatch = ''
-      # The hosted telemetry endpoint is private and optional without a Sentry DSN.
-      substituteInPlace apps/desktop/src/main/env.main.ts \
-        --replace-fail 'SAZABI_OTLP_URL_HOST_SERVICE: z.url(),' 'SAZABI_OTLP_URL_HOST_SERVICE: z.url().optional(),'
       substituteInPlace packages/cli/package.json \
         --replace-fail '"build": "cli-framework build"' '"build": "bun ../cli-framework/src/bin.ts build"'
       substituteInPlace apps/desktop/src/main/lib/auto-updater.ts \
