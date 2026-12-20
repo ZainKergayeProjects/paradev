@@ -1,5 +1,5 @@
 {
-  description = "Paradev desktop app packaged from its official Linux AppImage";
+  description = "Paradev desktop app built from source";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -7,17 +7,40 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
-      codex = pkgs.stdenvNoCC.mkDerivation {
+      # An independently built Bun can be supplied for a CLI without the
+      # upstream Bun executable embedded by nixpkgs' binary package.
+      sourceBun = builtins.getEnv "PARADEV_SOURCE_BUN";
+      bun = if sourceBun == "" then pkgs.bun else pkgs.stdenv.mkDerivation {
+        pname = "bun-local-source-build";
+        version = "1.4.4";
+        src = builtins.path {
+          path = builtins.toPath sourceBun;
+          name = "bun-source-build";
+        };
+        dontUnpack = true;
+        dontStrip = true;
+        nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+        buildInputs = with pkgs; [ stdenv.cc.cc openssl libuv zlib icu ];
+        installPhase = ''
+          install -Dm755 "$src" "$out/bin/bun"
+          ln -s bun "$out/bin/bunx"
+        '';
+        doInstallCheck = true;
+        installCheckPhase = ''
+          test "$("$out/bin/bun" --version)" = "1.4.4"
+        '';
+      };
+      codex = pkgs.stdenvNoCC.mkDerivation rec {
         pname = "codex";
-        version = "0.160.0";
+        version = "0.174.0";
 
         src = pkgs.fetchurl {
-          url = "https://github.com/openai/codex/releases/download/rust-v0.160.0/codex-x86_64-unknown-linux-musl.tar.gz";
-          hash = "sha256-MGhlQX1O56kneFhSkQpSf0Hh4Vmt05CsWuOsy2fUShM=";
+          url = "https://github.com/openai/codex/releases/download/rust-v${version}/codex-x86_64-unknown-linux-musl.tar.gz";
+          hash = "sha256-9yRAMgTpxCzk1PfUo94Vsdeq2yZ80N2G4fjW5tpUrKE=";
         };
         codeModeHostSrc = pkgs.fetchurl {
-          url = "https://github.com/openai/codex/releases/download/rust-v0.160.0/codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz";
-          hash = "sha256-rGzWKI8OOfRqM+uhz9N3EWUfFPM9vHPWobgutF4DjKw=";
+          url = "https://github.com/openai/codex/releases/download/rust-v${version}/codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz";
+          hash = "sha256-nN0xDzb3LnyrYYVqniGCBRIjW9QZI+qx+Gz3NiPRHnQ=";
         };
 
         dontUnpack = true;
@@ -43,54 +66,29 @@
     in
     {
       packages.${system} = rec {
-        paradev = pkgs.appimageTools.wrapType2 rec {
-          pname = "paradev";
-          version = "2.0.12";
-
-          src = pkgs.fetchurl {
-            url = "https://github.com/ParadevAI/Paradev/releases/download/desktop-v${version}/paradev-${version}-x86_64.AppImage";
-            hash = "sha256:90eb8a1230c6e522cd7f2019815e4681a8c3f05e05a478a4709fd246004a6e4b";
-          };
-
-          extraPkgs = pkgs: with pkgs; [
-            # Native keyboard mapping and GTK3 tray support.
-            libxkbfile
-            libappindicator
-            bubblewrap
-            # Helpers spawned by the desktop app and local host service.
-            git
-            gh
-            openssh
-            procps
-            ripgrep
-            gnutar
-            gzip
-            pulseaudio # paplay for notification sounds
-            alsa-utils # aplay fallback
-            codex
-          ];
-
-          extraInstallCommands = let
-            contents = pkgs.appimageTools.extract { inherit pname version src; };
-          in ''
-            install -Dm644 ${contents}/superset.desktop $out/share/applications/paradev.desktop
-            substituteInPlace $out/share/applications/paradev.desktop \
-              --replace-fail "Exec=AppRun" "Exec=$out/bin/paradev" \
-              --replace-fail "Exec=superset" "Exec=$out/bin/paradev"
-            cp -r ${contents}/usr/share/icons $out/share/icons
-          '';
-
-          meta = with pkgs.lib; {
-            description = "Desktop workspace for running coding agents in parallel";
-            homepage = "https://github.com/ParadevAI/Paradev";
-            license = licenses.mit;
-            platforms = [ "x86_64-linux" ];
-            mainProgram = "paradev";
-          };
+        paradev = import ./nix/paradev.nix { inherit pkgs bun; };
+        paradev-cli = import ./nix/paradev-cli.nix {
+          inherit pkgs bun;
+          inherit (paradev) bunDeps;
+          inherit (paradev.compiledApp) src version;
         };
 
         default = paradev;
         inherit codex;
+      };
+
+      nixosModules.paradev = { lib, pkgs, ... }: {
+        imports = [ ./nix/module.nix ];
+        services.paradev.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.paradev-cli;
+      };
+      nixosModules.default = self.nixosModules.paradev;
+
+      checks.${system} = {
+        module = import ./tests/module.nix {
+          inherit pkgs nixpkgs;
+          module = self.nixosModules.paradev;
+        };
+        headless = self.packages.${system}.paradev-cli;
       };
     };
 }
