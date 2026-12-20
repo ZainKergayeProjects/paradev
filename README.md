@@ -55,6 +55,50 @@ The runtime includes Git, GitHub CLI (`gh`), OpenSSH, Bubblewrap, process
 utilities, ripgrep, tar/gzip, notification audio players, and native keyboard
 and GTK3 tray libraries.
 
+## Choosing coding agents
+
+Paradev includes integrations for Claude Code, Codex, Gemini CLI, OpenCode,
+and other agents. The desktop and standalone host packages do not include
+those agent CLIs by default. Install only the agents you want and make them
+available on the machine that runs the workspace. Paradev can find existing
+agent executables on `PATH`; the same Paradev package can be shared by users
+who choose different agents.
+
+For example, a NixOS user can select Claude Code and add other agents by
+uncommenting them:
+
+```nix
+{ lib, pkgs, ... }: {
+  # Claude Code is unfree; merge this with any existing unfree policy.
+  nixpkgs.config.allowUnfreePredicate = pkg:
+    builtins.elem (lib.getName pkg) [ "claude-code" ];
+
+  environment.systemPackages = with pkgs; [
+    claude-code
+    # codex
+    # gemini-cli
+    # opencode
+  ];
+}
+```
+
+Nixpkgs' `claude-code` package contains a vendor-provided precompiled
+executable. Choosing it downloads that agent binary; it is separate from the
+source-built Paradev package. Agent packages have their own licenses and
+distribution methods. The optional `codex` output of this flake also uses a
+precompiled executable. Users can instead provide their own agent executables.
+
+Choose the installed agent when creating a workspace or configure the list in
+**Settings → Terminal → Agent settings**. Some agents, including Gemini CLI,
+must be added there before they appear. Sign in to each provider separately.
+If a desktop launcher cannot find an installed agent, start `paradev` from a
+shell where that agent is on `PATH`, or add it to the graphical session's
+`PATH`. See [Paradev's agent settings](https://github.com/ParadevAI/Paradev/blob/desktop-v2.0.21/apps/docs/content/docs/agent-integration.mdx#agent-settings).
+
+Agent integrations occupy some space in the app, but adding or removing an
+agent package does not rebuild Paradev. Electron and its dependencies remain
+the largest part of the desktop installation.
+
 ## Headless hosts on NixOS
 
 Paradev's [standalone host](https://docs.paradev.com/cli/host-server) runs
@@ -75,8 +119,11 @@ modules = [
       environmentFile = "/run/secrets/paradev.env";
       organization = "your-org"; # ID, slug, or name
       extraPackages = [
-        paradev.packages.${pkgs.stdenv.hostPlatform.system}.codex
-        pkgs.nodejs
+        # Add only the agents and tools this host should run, for example:
+        # pkgs.claude-code  # unfree, precompiled
+        # pkgs.codex
+        # pkgs.gemini-cli
+        # pkgs.opencode
       ];
     };
   })
@@ -99,6 +146,11 @@ Settings → API Keys. An organization is required when the key can access
 more than one. Agent-provider credentials can be supplied in the same file
 or configured as the service user. See [headless authentication and remote
 access](https://docs.paradev.com/remote-access).
+
+The `extraPackages` list adds the selected executables to the service's
+`PATH`; it defaults to empty. A headless host uses its own service user and
+home directory, so authenticate the selected agents for that user or provide
+their credentials through the environment file.
 
 The service starts at boot as `paradev:paradev`, with home `/var/lib/paradev`
 and state in `/var/lib/paradev/.paradev`. Repositories and agent settings
