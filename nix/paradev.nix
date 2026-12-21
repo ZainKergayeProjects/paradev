@@ -162,6 +162,7 @@ pkgs.stdenv.mkDerivation {
       "$out/libexec/paradev-cli/superset"
     makeWrapper "$out/lib/paradev/superset" "$out/bin/paradev" \
       --unset ELECTRON_RUN_AS_NODE \
+      --set-default CHROME_DEVEL_SANDBOX "$out/lib/paradev/chrome-sandbox" \
       --prefix PATH : "$out/libexec/paradev-cli:${lib.makeBinPath runtimeInputs}" \
       --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibraries}
     mkdir -p "$out/share/applications"
